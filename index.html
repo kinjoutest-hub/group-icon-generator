@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- デザイン用にTailwind CSSを使用 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      /* ゴシック体（Noto Sans JPなど）を指定 */
+      @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@700;900&display=swap');
+      
+      body {
+        font-family: 'Noto Sans JP', sans-serif;
+        background-color: #f3f4f6;
+      }
+      
+      canvas {
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+      }
+    </style>
+  </head>
+  <body class="p-4 md:p-8 relative">
+
+    <!-- 注意事項ダイアログ (初回表示) -->
+    <div id="modal" class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900 bg-opacity-50">
+      <div class="bg-white rounded-lg shadow-xl max-w-md w-full mx-4 overflow-hidden transform transition-all">
+        <div class="px-6 py-4 border-b border-gray-100">
+          <h3 class="text-lg font-bold text-gray-900">
+            ご利用上の注意
+          </h3>
+        </div>
+        <div class="px-6 py-4">
+          <div class="text-sm text-gray-600 space-y-3">
+            <p>本ツールを利用する際は、以下の点にご注意ください。</p>
+            <ul class="list-disc pl-5 space-y-1">
+              <li>作成したアイコンは社内コミュニケーションツールでのみ使用してください。</li>
+              <li>サーバーへの負荷軽減のため、必要以上の無駄な生成はお控えください。</li>
+              <li>1日の画像生成は20回にとどめてください。</li>
+            </ul>
+          </div>
+        </div>
+        <div class="px-6 py-4 bg-gray-50 flex justify-end">
+          <button id="close-modal-btn" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded focus:outline-none focus:shadow-outline transition duration-150 ease-in-out">
+            同意して利用する
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 制限警告ダイアログ -->
+    <div id="limit-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-gray-900 bg-opacity-50">
+      <div class="bg-white rounded-lg shadow-xl max-w-sm w-full mx-4 overflow-hidden transform transition-all border-l-4 border-red-500">
+        <div class="px-6 py-6">
+          <div class="flex items-start">
+            <div class="flex-shrink-0">
+              <svg class="h-6 w-6 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+              </svg>
+            </div>
+            <div class="ml-3 w-0 flex-1 pt-0.5">
+              <p class="text-sm font-medium text-gray-900">
+                生成回数の上限に達しました
+              </p>
+              <p class="mt-1 text-sm text-gray-500">
+                連続して生成できるのは20回までです。<br>これ以上は生成できません。
+              </p>
+            </div>
+          </div>
+        </div>
+        <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+          <button id="close-limit-btn" type="button" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-red-600 text-base font-medium text-white hover:bg-red-700 focus:outline-none sm:ml-3 sm:w-auto sm:text-sm">
+            閉じる
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="max-w-4xl mx-auto bg-white rounded-xl shadow-md overflow-hidden">
+      <div class="md:flex">
+        
+        <!-- 左側：設定パネル -->
+        <div class="p-8 w-full md:w-1/2 bg-slate-50 border-r border-slate-200">
+          <h1 class="block mt-1 text-2xl leading-tight font-bold text-slate-900 mb-6">
+            チャットグループアイコン
+          </h1>
+
+          <!-- 部署選択 (上段) -->
+          <div class="mb-4">
+            <label class="block text-gray-700 text-sm font-bold mb-2">
+              1. 上段の背景 (メイン)
+            </label>
+            <div class="space-y-2">
+              <!-- 部署色選択 -->
+              <select id="dept-select-top" class="block appearance-none w-full bg-white border border-gray-400 hover:border-gray-500 px-4 py-2 pr-8 rounded shadow leading-tight focus:outline-none focus:shadow-outline">
+              </select>
+              
+              <!-- 画像アップロード -->
+              <div class="flex flex-col text-xs">
+                <span class="text-gray-500 mb-1">または好きな画像をアップロード:</span>
+                <div class="flex items-center gap-2">
+                  <input type="file" id="bg-upload-top" accept="image/*" class="block w-full text-slate-500
+                    file:mr-4 file:py-2 file:px-4
+                    file:rounded-full file:border-0
+                    file:text-xs file:font-semibold
+                    file:bg-blue-50 file:text-blue-700
+                    file:cursor-pointer hover:file:bg-blue-100
+                  "/>
+                  <!-- 削除ボタン -->
+                  <button id="remove-bg-top" class="hidden text-red-500 hover:text-white hover:bg-red-500 border border-red-500 text-xs px-3 py-1 rounded transition-colors whitespace-nowrap">
+                    削除
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 部署選択 (下段) -->
+          <div class="mb-6">
+            <label class="block text-gray-700 text-sm font-bold mb-2">
+              2. 下段の背景 (任意)
+            </label>
+             <div class="space-y-2">
+              <!-- 部署色選択 -->
+              <select id="dept-select-bottom" class="block appearance-none w-full bg-white border border-gray-400 hover:border-gray-500 px-4 py-2 pr-8 rounded shadow leading-tight focus:outline-none focus:shadow-outline">
+              </select>
+              
+              <!-- 画像アップロード -->
+              <div class="flex flex-col text-xs">
+                <span class="text-gray-500 mb-1">または好きな画像をアップロード:</span>
+                <div class="flex items-center gap-2">
+                  <input type="file" id="bg-upload-bottom" accept="image/*" class="block w-full text-slate-500
+                    file:mr-4 file:py-2 file:px-4
+                    file:rounded-full file:border-0
+                    file:text-xs file:font-semibold
+                    file:bg-blue-50 file:text-blue-700
+                    file:cursor-pointer hover:file:bg-blue-100
+                  "/>
+                  <!-- 削除ボタン -->
+                  <button id="remove-bg-bottom" class="hidden text-red-500 hover:text-white hover:bg-red-500 border border-red-500 text-xs px-3 py-1 rounded transition-colors whitespace-nowrap">
+                    削除
+                  </button>
+                </div>
+              </div>
+            </div>
+            <p class="text-xs text-gray-500 mt-2">※「なし」を選択すると、上段の背景が全体に適用されます。</p>
+          </div>
+
+          <!-- テキスト入力 -->
+          <div class="mb-6">
+            <label class="block text-gray-700 text-sm font-bold mb-2">
+              3. 表示する文字・サイズ・色
+            </label>
+            
+            <!-- 1行目 -->
+            <div class="mb-3 p-3 bg-white rounded border border-gray-200 shadow-sm">
+              <label class="block text-xs text-gray-600 font-bold mb-1" for="text-input">1行目</label>
+              <div class="flex items-center gap-2">
+                  <!-- 入力フィールド: min-w-0 を追加して縮小可能に -->
+                  <input id="text-input" type="text" maxlength="10" value="CR" placeholder="文字を入力" class="flex-1 min-w-0 shadow appearance-none border rounded py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline h-12">
+                  
+                  <!-- 設定エリア: w-44 (176px) 固定幅で確保 -->
+                  <div class="w-44 flex-shrink-0 flex flex-col justify-center gap-1">
+                      <!-- サイズ -->
+                      <div class="flex items-center gap-2">
+                        <span class="text-[10px] text-gray-400 whitespace-nowrap w-8 text-right">サイズ</span>
+                        <input id="size-slider-1" type="range" min="1" max="10" step="1" value="5" class="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                      </div>
+                      <!-- 色設定（横並び） -->
+                      <div class="flex items-center justify-end gap-3 mt-1">
+                         <div class="flex items-center gap-1">
+                           <span class="text-[10px] text-gray-500 font-bold whitespace-nowrap">文字</span>
+                           <input id="color-picker-1" type="color" value="#000000" class="h-6 w-8 border border-gray-300 rounded cursor-pointer p-0 bg-transparent">
+                         </div>
+                         <div class="flex items-center gap-1">
+                           <span class="text-[10px] text-gray-500 font-bold whitespace-nowrap">縁</span>
+                           <input id="stroke-color-picker-1" type="color" value="#ffffff" class="h-6 w-8 border border-gray-300 rounded cursor-pointer p-0 bg-transparent">
+                         </div>
+                      </div>
+                  </div>
+              </div>
+            </div>
+
+            <!-- 2行目 -->
+            <div class="mb-3 p-3 bg-white rounded border border-gray-200 shadow-sm">
+              <label class="block text-xs text-gray-600 font-bold mb-1" for="text-input-2">2行目</label>
+              <div class="flex items-center gap-2">
+                  <!-- 入力フィールド: min-w-0 を追加して縮小可能に -->
+                  <input id="text-input-2" type="text" maxlength="10" value="財務" placeholder="文字を入力" class="flex-1 min-w-0 shadow appearance-none border rounded py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline h-12">
+                  
+                  <!-- 設定エリア: w-44 (176px) 固定幅で確保 -->
+                  <div class="w-44 flex-shrink-0 flex flex-col justify-center gap-1">
+                      <!-- サイズ -->
+                      <div class="flex items-center gap-2">
+                        <span class="text-[10px] text-gray-400 whitespace-nowrap w-8 text-right">サイズ</span>
+                        <input id="size-slider-2" type="range" min="1" max="10" step="1" value="5" class="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                      </div>
+                      <!-- 色設定（横並び） -->
+                      <div class="flex items-center justify-end gap-3 mt-1">
+                         <div class="flex items-center gap-1">
+                           <span class="text-[10px] text-gray-500 font-bold whitespace-nowrap">文字</span>
+                           <input id="color-picker-2" type="color" value="#000000" class="h-6 w-8 border border-gray-300 rounded cursor-pointer p-0 bg-transparent">
+                         </div>
+                         <div class="flex items-center gap-1">
+                           <span class="text-[10px] text-gray-500 font-bold whitespace-nowrap">縁</span>
+                           <input id="stroke-color-picker-2" type="color" value="#ffffff" class="h-6 w-8 border border-gray-300 rounded cursor-pointer p-0 bg-transparent">
+                         </div>
+                      </div>
+                  </div>
+              </div>
+            </div>
+
+            <p class="text-xs text-gray-500 mt-1">※文字数が多い場合はサイズを調整してください</p>
+          </div>
+
+          <!-- ダウンロードボタン -->
+          <button id="download-btn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded focus:outline-none focus:shadow-outline transition duration-150 ease-in-out flex items-center justify-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            PNGで保存
+          </button>
+          
+          <!-- カウンター表示 -->
+          <p class="text-center text-xs text-gray-400 mt-2">
+            本日の生成回数: <span id="count-display">0</span> / 20
+          </p>
+
+        </div>
+
+        <!-- 右側：プレビュー -->
+        <div class="p-8 w-full md:w-1/2 flex flex-col items-center justify-center bg-gray-100">
+          <h2 class="text-gray-500 font-bold mb-4 text-sm uppercase tracking-wide">Preview</h2>
+          
+          <!-- キャンバス (画像生成エリア) -->
+          <canvas id="canvas" width="400" height="400" class="bg-white rounded-lg cursor-pointer"></canvas>
+          
+          <p class="text-xs text-gray-400 mt-4">キャンバスサイズ: 400x400px</p>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      /**
+       * モーダル制御
+       */
+      const modal = document.getElementById('modal');
+      const closeModalBtn = document.getElementById('close-modal-btn');
+      
+      const limitModal = document.getElementById('limit-modal');
+      const closeLimitBtn = document.getElementById('close-limit-btn');
+
+      closeModalBtn.addEventListener('click', () => {
+        modal.classList.add('hidden');
+      });
+
+      closeLimitBtn.addEventListener('click', () => {
+        limitModal.classList.add('hidden');
+      });
+
+      /**
+       * 設定と状態管理
+       */
+      const canvas = document.getElementById('canvas');
+      const ctx = canvas.getContext('2d');
+      
+      const deptSelectTop = document.getElementById('dept-select-top');
+      const deptSelectBottom = document.getElementById('dept-select-bottom');
+      const bgUploadTop = document.getElementById('bg-upload-top');
+      const bgUploadBottom = document.getElementById('bg-upload-bottom');
+
+      const removeBgTopBtn = document.getElementById('remove-bg-top');
+      const removeBgBottomBtn = document.getElementById('remove-bg-bottom');
+
+      const textInput = document.getElementById('text-input');
+      const textInput2 = document.getElementById('text-input-2');
+      
+      const sizeSlider1 = document.getElementById('size-slider-1');
+      const sizeSlider2 = document.getElementById('size-slider-2');
+      
+      const colorPicker1 = document.getElementById('color-picker-1');
+      const colorPicker2 = document.getElementById('color-picker-2');
+      
+      // 縁の色用カラーピッカー
+      const strokeColorPicker1 = document.getElementById('stroke-color-picker-1');
+      const strokeColorPicker2 = document.getElementById('stroke-color-picker-2');
+      
+      const downloadBtn = document.getElementById('download-btn');
+      const countDisplay = document.getElementById('count-display');
+
+      let downloadCount = 0;
+      const MAX_DOWNLOADS = 20;
+
+      let bgImageTop = null;
+      let bgImageBottom = null;
+
+      // 部署とカラーの定義
+      const DEPARTMENTS = {
+        'accounting':      { label: '経理部',                color: '#D48373' },
+        'finance':         { label: '財務部',                color: '#C23156' },
+        'legal':           { label: '法務部',                color: '#8C00E6' },
+        'infosys':         { label: '情報システム部',          color: '#6E5592' },
+        'clinic_ops':      { label: 'クリニック業務運用部',      color: '#2E1329' },
+        'hr_academic':     { label: '人材支援・学会運営部',      color: '#E56372' },
+        'strategy_analysis': { label: '経営戦略・分析部',        color: '#9CC6EB' },
+        'tcb_strategy':    { label: 'TCB経営戦略・分析部',      color: '#007D8C' },
+        'tcb_hr':          { label: 'TCB人事戦略・分析部',      color: '#13B4A3' },
+        'ad_ops':          { label: '広告運用部',              color: '#9FC46C' },
+        'strat_planning':  { label: '戦略推進企画部',            color: '#3D567F' },
+        'business_hq':     { label: '事業本部',                color: '#4A4D50' },
+        'creative':        { label: 'クリエイティブ部',          color: '#009E0F' },
+        'brand_marketing': { label: 'ブランドマーケティング部',    color: '#6CC0EB' },
+        'sns_marketing':   { label: 'SNSマーケティング部',        color: '#F578EF' },
+        'sales_sp':        { label: '営業成長推進部【SP】',      color: '#B882F6' },
+        'sales_ch':        { label: '営業成長推進部【CH】',      color: '#20237E' },
+        'engagement':      { label: 'エンゲージメント推進部',      color: '#F0AF00' },
+        'bc_hq':           { label: 'BC事業本部',              color: '#008CA6' }
+      };
+
+      /**
+       * 初期化処理
+       */
+      function initDepartments() {
+        // includeNone: 「なし」オプションを追加するかどうか
+        const createOptions = (selectElement, defaultKey, includeNone = false) => {
+          selectElement.innerHTML = ''; 
+          
+          if (includeNone) {
+            const option = document.createElement('option');
+            option.value = "";
+            option.textContent = "なし (単色化)";
+            selectElement.appendChild(option);
+          }
+
+          Object.keys(DEPARTMENTS).forEach(key => {
+            const dept = DEPARTMENTS[key];
+            const option = document.createElement('option');
+            option.value = key;
+            option.textContent = dept.label;
+            if (key === defaultKey) option.selected = true;
+            selectElement.appendChild(option);
+          });
+        };
+
+        // デフォルトを 'creative' に変更
+        createOptions(deptSelectTop, 'creative');
+        // 下段は「なし」を選択可能に
+        createOptions(deptSelectBottom, 'finance', true);
+      }
+
+      /**
+       * 生成回数の管理
+       */
+      function initDownloadCount() {
+        try {
+          const today = new Date().toDateString();
+          const savedDate = localStorage.getItem('iconGen_lastDate');
+          const savedCount = localStorage.getItem('iconGen_count');
+
+          if (savedDate === today && savedCount !== null) {
+            downloadCount = parseInt(savedCount, 10);
+          } else {
+            downloadCount = 0;
+            localStorage.setItem('iconGen_lastDate', today);
+            localStorage.setItem('iconGen_count', 0);
+          }
+        } catch (e) {
+          console.error('LocalStorage access failed:', e);
+          downloadCount = 0;
+        }
+        countDisplay.textContent = downloadCount;
+      }
+
+      function updateDownloadCount() {
+        downloadCount++;
+        countDisplay.textContent = downloadCount;
+        try {
+          const today = new Date().toDateString();
+          localStorage.setItem('iconGen_lastDate', today);
+          localStorage.setItem('iconGen_count', downloadCount);
+        } catch (e) {
+          console.error('LocalStorage save failed:', e);
+        }
+      }
+
+      /**
+       * フォントサイズ計算ヘルパー (1-10段階 -> px)
+       */
+      function calculateFontSize(level) {
+        return parseInt(level) * 16 + 20;
+      }
+
+      /**
+       * 画像をアスペクト比維持でエリアいっぱいに描画するヘルパー
+       */
+      function drawCoverImage(ctx, img, x, y, w, h) {
+        const imgRatio = img.width / img.height;
+        const targetRatio = w / h;
+        
+        let drawW, drawH, startX, startY;
+
+        if (imgRatio > targetRatio) {
+          drawH = h;
+          drawW = h * imgRatio;
+          startY = 0;
+          startX = (w - drawW) / 2; 
+        } else {
+          drawW = w;
+          drawH = w / imgRatio;
+          startX = 0;
+          startY = (h - drawH) / 2; 
+        }
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, w, h);
+        ctx.clip();
+        ctx.drawImage(img, x + startX, y + startY, drawW, drawH);
+        ctx.restore();
+      }
+
+      /**
+       * メイン描画関数
+       */
+      function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const deptKeyTop = deptSelectTop.value;
+        const deptKeyBottom = deptSelectBottom.value; // "なし"の場合は空文字
+        
+        const colorTop = DEPARTMENTS[deptKeyTop] ? DEPARTMENTS[deptKeyTop].color : '#000000';
+        const colorBottom = DEPARTMENTS[deptKeyBottom] ? DEPARTMENTS[deptKeyBottom].color : '#000000';
+        
+        const centerX = canvas.width / 2;
+        const centerY = canvas.height / 2;
+        const w = canvas.width;
+        const h = canvas.height;
+
+        // 下段が「なし」かどうか判定
+        const isSingleDept = (deptKeyBottom === "");
+
+        // --- 背景と装飾 ---
+        
+        if (isSingleDept) {
+          // --- 単一背景 (上段設定を全画面に適用) ---
+          if (bgImageTop) {
+            drawCoverImage(ctx, bgImageTop, 0, 0, w, h);
+          } else {
+            ctx.fillStyle = colorTop;
+            ctx.fillRect(0, 0, w, h);
+          }
+        } else {
+          // --- 上下分割背景 ---
+          // 1. 上半分
+          if (bgImageTop) {
+            drawCoverImage(ctx, bgImageTop, 0, 0, w, h / 2);
+          } else {
+            ctx.fillStyle = colorTop;
+            ctx.fillRect(0, 0, w, h / 2);
+          }
+          
+          // 2. 下半分
+          if (bgImageBottom) {
+            drawCoverImage(ctx, bgImageBottom, 0, h / 2, w, h / 2);
+          } else {
+            ctx.fillStyle = colorBottom;
+            ctx.fillRect(0, h / 2, w, h / 2);
+          }
+        }
+
+        // 3. グラデーション (共通)
+        const gradient = ctx.createLinearGradient(0, 0, 400, 400);
+        gradient.addColorStop(0, 'rgba(255, 255, 255, 0.2)');
+        gradient.addColorStop(1, 'rgba(0, 0, 0, 0.1)');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, w, h);
+
+        // --- 文字の描画 ---
+        const text1 = textInput.value;
+        const text2 = textInput2.value; 
+        
+        const fontSize1 = calculateFontSize(sizeSlider1.value);
+        const fontSize2 = calculateFontSize(sizeSlider2.value);
+        
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 15;
+        ctx.lineJoin = 'round';
+        
+        if (text2) {
+          // --- 2行ある場合 ---
+          
+          if (isSingleDept) {
+             // 単一背景の場合は中央に寄せる
+             // 少し間隔を空けて配置
+             const gap = 10;
+             const totalHeight = fontSize1 + fontSize2 + gap;
+             
+             // 全体の中心から計算
+             const y1 = centerY - (totalHeight / 2) + (fontSize1 / 2);
+             const y2 = centerY + (totalHeight / 2) - (fontSize2 / 2);
+
+             // 1行目
+             ctx.font = `900 ${fontSize1}px "Noto Sans JP", sans-serif`;
+             ctx.strokeStyle = strokeColorPicker1.value;
+             ctx.strokeText(text1, centerX, y1);
+             ctx.fillStyle = colorPicker1.value;
+             ctx.fillText(text1, centerX, y1);
+
+             // 2行目
+             ctx.font = `900 ${fontSize2}px "Noto Sans JP", sans-serif`;
+             ctx.strokeStyle = strokeColorPicker2.value;
+             ctx.strokeText(text2, centerX, y2);
+             ctx.fillStyle = colorPicker2.value;
+             ctx.fillText(text2, centerX, y2);
+
+          } else {
+             // 分割背景の場合は、それぞれのエリアの中心に配置
+             
+             // 1行目 (上エリア: y=100)
+             ctx.font = `900 ${fontSize1}px "Noto Sans JP", sans-serif`;
+             ctx.strokeStyle = strokeColorPicker1.value; 
+             ctx.strokeText(text1, centerX, 100);
+             ctx.fillStyle = colorPicker1.value; 
+             ctx.fillText(text1, centerX, 100);
+             
+             // 2行目 (下エリア: y=300)
+             ctx.font = `900 ${fontSize2}px "Noto Sans JP", sans-serif`;
+             ctx.strokeStyle = strokeColorPicker2.value; 
+             ctx.strokeText(text2, centerX, 300);
+             ctx.fillStyle = colorPicker2.value; 
+             ctx.fillText(text2, centerX, 300);
+          }
+
+        } else {
+          // --- 1行のみの場合 ---
+          ctx.font = `900 ${fontSize1}px "Noto Sans JP", sans-serif`;
+          ctx.strokeStyle = strokeColorPicker1.value; 
+          ctx.strokeText(text1, centerX, centerY);
+          ctx.fillStyle = colorPicker1.value; 
+          ctx.fillText(text1, centerX, centerY);
+        }
+      }
+
+      /**
+       * 画像アップロードハンドラ
+       */
+      function handleImageUpload(e, isTop) {
+        const file = e.target.files[0];
+        const removeBtn = isTop ? removeBgTopBtn : removeBgBottomBtn;
+
+        if (!file) {
+          if (isTop) bgImageTop = null;
+          else bgImageBottom = null;
+          
+          removeBtn.classList.add('hidden');
+          draw();
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          const img = new Image();
+          img.onload = () => {
+            if (isTop) bgImageTop = img;
+            else bgImageBottom = img;
+            
+            removeBtn.classList.remove('hidden');
+            draw();
+          };
+          img.src = event.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      /**
+       * 画像削除ハンドラ
+       */
+      function removeImage(isTop) {
+        const input = isTop ? bgUploadTop : bgUploadBottom;
+        const removeBtn = isTop ? removeBgTopBtn : removeBgBottomBtn;
+        
+        input.value = ''; // ファイル入力をクリア
+        
+        if (isTop) bgImageTop = null;
+        else bgImageBottom = null;
+
+        removeBtn.classList.add('hidden'); // ボタンを非表示
+        draw();
+      }
+
+      /**
+       * 画像ダウンロード
+       */
+      function downloadImage() {
+        if (downloadCount >= MAX_DOWNLOADS) {
+          limitModal.classList.remove('hidden');
+          return;
+        }
+
+        const dataUrl = canvas.toDataURL('image/png');
+        
+        let textPart = textInput.value;
+        if (textInput2.value) {
+          textPart += `_${textInput2.value}`;
+        }
+        
+        const deptTop = deptSelectTop.value;
+        const deptBottom = deptSelectBottom.value;
+        
+        // ファイル名 (下段なしの場合は single などの表記でも良いが、既存踏襲)
+        const fileName = `icon_${deptTop}-${deptBottom || 'none'}_${textPart}.png`;
+
+        const link = document.createElement('a');
+        link.download = fileName;
+        link.href = dataUrl;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+
+        updateDownloadCount();
+      }
+
+      /**
+       * イベントリスナー
+       */
+      deptSelectTop.addEventListener('change', draw);
+      deptSelectBottom.addEventListener('change', draw);
+      
+      bgUploadTop.addEventListener('change', (e) => handleImageUpload(e, true));
+      bgUploadBottom.addEventListener('change', (e) => handleImageUpload(e, false));
+      
+      removeBgTopBtn.addEventListener('click', () => removeImage(true));
+      removeBgBottomBtn.addEventListener('click', () => removeImage(false));
+      
+      textInput.addEventListener('input', draw);
+      textInput2.addEventListener('input', draw);
+      
+      sizeSlider1.addEventListener('input', draw);
+      sizeSlider2.addEventListener('input', draw);
+      
+      // カラーピッカーのイベント
+      colorPicker1.addEventListener('input', draw);
+      colorPicker2.addEventListener('input', draw);
+      strokeColorPicker1.addEventListener('input', draw);
+      strokeColorPicker2.addEventListener('input', draw);
+      
+      downloadBtn.addEventListener('click', downloadImage);
+
+      // 初期化
+      document.fonts.ready.then(() => {
+        initDepartments();
+        initDownloadCount();
+        draw();
+      });
+
+      window.addEventListener('load', () => {
+         initDepartments();
+         initDownloadCount();
+         draw();
+      });
+
+    </script>
+  </body>
+</html>
